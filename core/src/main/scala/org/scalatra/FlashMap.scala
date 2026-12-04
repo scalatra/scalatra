@@ -19,12 +19,24 @@ class FlashMap extends Serializable {
 
   private[this] val flagged = new ConcurrentSkipListSet[String]().asScala
 
+  /** Called once on the first [[update]], then cleared. [[FlashMapSupport]] sets it for a map that is not in the
+    * session yet, to store it there (creating the session) before the response can be committed, e.g. by a redirect.
+    */
+  @transient @volatile private[scalatra] var onFirstUpdate: () => Unit = null
+
   /** Adds an entry to the flash map. Clears the sweep flag for the key.
     */
   def update(key: String, value: Any): Unit = {
     flagged -= key
     m.update(key, value)
+    val f = onFirstUpdate
+    if (f != null) {
+      onFirstUpdate = null
+      f()
+    }
   }
+
+  private[scalatra] def isEmpty: Boolean = m.isEmpty
 
   /** Removes an entry from the flash map. It is no longer available for this request or the next.
     */
@@ -129,6 +141,8 @@ object FlashMapSupport {
   *   stuff_with(flash("notice"))
   * }
   * }}}
+  * A request that has no session gets one when it first writes to the flash. As with any session data, such a request
+  * has to write the flash before the response is committed; a later entry is not kept for the next request.
   * @see
   *   FlashMap
   */
@@ -143,6 +157,7 @@ trait FlashMapSupport extends Handler {
       val isOutermost = !request.contains(LockKey)
 
       ScalatraBase onCompleted { _ =>
+        f.onFirstUpdate = null
         /*
          * https://github.com/scalatra/scalatra/issues/41
          * https://github.com/scalatra/scalatra/issues/57
@@ -167,13 +182,18 @@ trait FlashMapSupport extends Handler {
     }
   }
 
-  /** Override to implement custom session retriever, or sanity checks if session is still active
+  /** Override to implement custom session retriever, or sanity checks if session is still active. Creates a session
+    * only if the flash map has entries; an empty map is stored only in an existing session.
     * @param f
     */
   def flashMapSetSession(f: FlashMap): Unit = {
     try {
       // Save flashMap to Session after (a session could stop existing during a request, so catch exception)
-      session(SessionKey) = f
+      sessionOption match {
+        case Some(s)            => s(SessionKey) = f
+        case None if !f.isEmpty => session(SessionKey) = f
+        case None               =>
+      }
     } catch {
       case e: Throwable =>
     }
@@ -181,12 +201,15 @@ trait FlashMapSupport extends Handler {
 
   private[this] def getFlash(req: HttpServletRequest): FlashMap =
     req.get(SessionKey).map(_.asInstanceOf[FlashMap]).getOrElse {
-      val map = session
-        .get(SessionKey)
-        .map {
-          _.asInstanceOf[FlashMap]
-        }
-        .getOrElse(new FlashMap)
+      val stored = sessionOption(using req).flatMap(_.get(SessionKey)).map(_.asInstanceOf[FlashMap])
+      val map    = stored.getOrElse {
+        val created = new FlashMap
+        // After the response is committed, the session cookie can't be sent: the entry is then for this request only.
+        created.onFirstUpdate = () =>
+          try session(using req)(SessionKey) = created
+          catch { case _: IllegalStateException => }
+        created
+      }
 
       req.setAttribute(SessionKey, map)
       map
