@@ -18,7 +18,18 @@ class FlashMapSupportTestServlet extends ScalatraServlet with FlashMapSupport {
     response.flushBuffer // commit response
   }
 
+  post("/late") {
+    response.flushBuffer // commit response
+    flash("message") = "late"
+    "written"
+  }
+
   get("/unused") {}
+
+  post("/now") {
+    flash.now("message") = "now"
+    if (params.contains("keep")) flash.keep()
+  }
 
   override def sweepUnusedFlashEntries(req: HttpServletRequest) = {
     req.getParameter("sweep") match {
@@ -113,6 +124,46 @@ class FlashMapSupportTest extends ScalatraFunSuite {
       get("/message") {
         header("message") should equal(null)
       }
+    }
+  }
+
+  private def setsCookie: Boolean = response.headers.keys.exists(_.equalsIgnoreCase("Set-Cookie"))
+
+  test("reading the flash map creates no session") {
+    get("/message") {
+      setsCookie should equal(false)
+    }
+    get("/filter") {
+      setsCookie should equal(false)
+    }
+  }
+
+  test("writing the flash map creates the session") {
+    post("/message") {
+      setsCookie should equal(true)
+    }
+  }
+
+  test("flash.now creates no session") {
+    post("/now") {
+      setsCookie should equal(false)
+    }
+  }
+
+  test("flash.now entries kept for the next request create the session") {
+    session {
+      post("/now", "keep" -> "true") {
+        setsCookie should equal(true)
+      }
+      get("/message") {
+        header("message") should equal("now")
+      }
+    }
+  }
+
+  test("writing the flash map after the response is committed without a session does not fail") {
+    post("/late") {
+      body should equal("written")
     }
   }
 }
