@@ -32,6 +32,13 @@ class ParamsTestServlet extends ScalatraServlet {
   post("/read-body") {
     "body: " + request.body
   }
+
+  private def formParams =
+    multiParams.toList.sortBy(_._1).map { case (k, v) => k + "=" + v.mkString("[", ",", "]") }.mkString(" ")
+
+  post("/form") { formParams }
+  put("/form") { formParams }
+  patch("/form") { formParams }
 }
 
 class ParamsTest extends ScalatraFunSuite {
@@ -76,6 +83,33 @@ class ParamsTest extends ScalatraFunSuite {
   test("can read the body of a post") {
     post("/read-body", "hi".getBytes(Codec.UTF8.charSet)) {
       body should equal("body: hi")
+    }
+  }
+
+  private val form = Map("Content-Type" -> "application/x-www-form-urlencoded")
+
+  test("an empty form body gives no parameters") {
+    val empty = Array.emptyByteArray
+    post("/form", empty, form) { (status, body) should equal((200, "")) }
+    put("/form", empty, form) { (status, body) should equal((200, "")) }
+    patch("/form", empty, form) { (status, body) should equal((200, "")) }
+  }
+
+  test("a PATCH form body gives the same parameters as a PUT body") {
+    for (b <- List("a=1", "k", "k=", "a=b=c", "x&a=1", "a=1&", "a=1&a=2", "a=1;b=2", "a%20b=c+d")) {
+      val bytes  = b.getBytes(Codec.UTF8.charSet)
+      val viaPut = put("/form", bytes, form) { body }
+      patch("/form", bytes, form) {
+        withClue(s"body [$b]: ") {
+          (status, body) should equal((200, viaPut))
+        }
+      }
+    }
+  }
+
+  test("a PATCH form body with a name without = and a value with = is parsed") {
+    patch("/form", "k&a=b=c".getBytes(Codec.UTF8.charSet), form) {
+      body should equal("a=[b=c] k=[]")
     }
   }
 }
