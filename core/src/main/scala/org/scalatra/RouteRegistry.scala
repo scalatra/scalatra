@@ -19,12 +19,15 @@ class RouteRegistry {
 
   /** Returns the sequence of routes registered for the specified method.
     *
-    * HEAD must be identical to GET without a body, so HEAD returns GET's routes.
+    * HEAD must be identical to GET without a body, so HEAD returns the explicit HEAD routes followed by GET's routes.
+    * An explicit HEAD route wins over a GET route for the same path; a path with only a GET route still answers HEAD.
     */
   def apply(method: HttpMethod): Seq[Route] =
     method match {
-      case Head => _methodRoutes.getOrElse(Head, _methodRoutes.getOrElse(Get, Vector.empty))
-      case m    => _methodRoutes.getOrElse(m, Vector.empty)
+      case Head =>
+        val getRoutes = _methodRoutes.getOrElse(Get, Vector.empty)
+        _methodRoutes.get(Head).fold(getRoutes)(_ ++ getRoutes)
+      case m => _methodRoutes.getOrElse(m, Vector.empty)
     }
 
   /** Return a route for a specific HTTP response status code.
