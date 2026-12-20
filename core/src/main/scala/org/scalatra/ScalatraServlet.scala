@@ -58,7 +58,7 @@ trait ScalatraServlet extends HttpServlet with ServletBase with Initializable {
       val pos = uri.indexOf(';')
       val u1  = if (pos >= 0) uri.substring(0, pos) else uri
       val u2  = if (decodePercentEncodedPath) UriDecoder.decode(u1) else u1
-      u2.substring(idx).blankOption.getOrElse("/")
+      u2.substring(math.min(idx, u2.length)).blankOption.getOrElse("/")
     }
   }
 

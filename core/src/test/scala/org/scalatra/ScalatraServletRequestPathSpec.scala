@@ -17,6 +17,10 @@ class ScalatraServletRequestPathSpec extends AnyWordSpec with Matchers {
       servlet.requestPath("/test;test/", 0) must equal("/test")
     }
 
+    "not fail when a semicolon shortens the path below the servlet path length" in {
+      servlet.requestPath("/my/servlet;foo.bar.com/path", 17) must equal("/")
+    }
+
     "be extracted properly from encoded url" in {
       servlet.requestPath("/%D1%82%D0%B5%D1%81%D1%82/", 5) must equal("/")
       servlet.requestPath("/%D1%82%D0%B5%D1%81%D1%82/%D1%82%D0%B5%D1%81%D1%82/", 5) must equal("/тест/")
