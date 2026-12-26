@@ -6,7 +6,7 @@ workflows:
     '.github/workflows/scala.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-java@v6.3.0'
-        - 'sbt/setup-sbt@v1.6.0'
+        - 'sbt/setup-sbt@v1.6.1'
 dependencies:
     'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9':
         ref: 'v6.1.0'
@@ -55,9 +55,9 @@ dependencies:
         repo_id: 941189561
         uses:
             - 'carabiner-dev/actions@2fec8bd8e1dcfdea26080648070b4827f1fa0584'
-    'sbt/setup-sbt@v1.6.0':
-        ref: 'v1.6.0'
-        commit: 'sha1-95665340d6dfc3a033181b5434050fc8f64a0fa3'
+    'sbt/setup-sbt@v1.6.1':
+        ref: 'v1.6.1'
+        commit: 'sha1-9491e4c02f17d1c7117b88ca1d882a6eb61c1895'
         owner_id: 1158012
         repo_id: 818716839
         uses:
